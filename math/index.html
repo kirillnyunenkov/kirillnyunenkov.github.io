@@ -1,0 +1,55 @@
+<!doctype html>
+<html lang="ru"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><meta name="referrer" content="no-referrer"><title>Тренажёр переехал</title><style>body{font:18px/1.5 system-ui,sans-serif;background:#f4f1ea;color:#263c52;max-width:38rem;margin:12vh auto;padding:0 1.2rem}button,a{font:inherit}button{background:#285e8f;color:white;border:0;border-radius:.5rem;padding:.75rem 1rem;cursor:pointer}p{color:#485868}</style></head>
+<body><h1>Тренажёр переехал</h1><p id="status">Перенесём сохранённые на этом устройстве данные и откроем новый адрес.</p><button id="go" type="button">Перейти к тренажёру</button><p id="help"></p>
+<script>
+'use strict';
+(() => {
+  const destination = 'https://trainer.kirillnyun.space';
+  const migratedKey = 'ege_migration_complete_v1';
+  const status = document.getElementById('status');
+  const help = document.getElementById('help');
+  const button = document.getElementById('go');
+  const page = /\/teacher\.html$/.test(location.pathname) ? '/teacher.html' : '/';
+  let target = null, timer = null, storageEntries = null;
+  function readEntries() {
+    const result = [];
+    for (let i = 0; i < localStorage.length; i++) {
+      const key = localStorage.key(i);
+      if (key && key.startsWith('ege_') && key !== migratedKey) result.push([key, localStorage.getItem(key)]);
+    }
+    return result;
+  }
+  function showError(text) { clearTimeout(timer); timer = null; status.textContent = text; button.disabled = false; }
+  window.addEventListener('message', event => {
+    if (!target || event.source !== target || event.origin !== destination || !event.data || typeof event.data !== 'object') return;
+    if (event.data.type === 'ege-migration-ready') {
+      try {
+        target.postMessage({type:'ege-migration-data', entries:storageEntries, page, search:location.search, hash:location.hash}, destination);
+      } catch (_) { showError('Не удалось передать данные. Они остались на старом адресе. Попробуй ещё раз.'); }
+    } else if (event.data.type === 'ege-migration-done') {
+      clearTimeout(timer); timer = null; target = null;
+      try { localStorage.setItem(migratedKey, '1'); } catch (_) {}
+      status.textContent = 'Данные перенесены. Тренажёр откроется в новой вкладке.';
+      help.textContent = 'Если ты установил тренажёр на главный экран, установи его заново с нового адреса.';
+      button.disabled = false;
+    } else if (event.data.type === 'ege-migration-conflict') {
+      target = null; showError('На новом адресе уже есть другие данные. Ничего не перезаписано. Данные на старом адресе сохранены.');
+    } else if (event.data.type === 'ege-migration-error') {
+      target = null; showError('Не удалось перенести данные. Они остались на старом адресе. Попробуй ещё раз.');
+    }
+  });
+  button.addEventListener('click', () => {
+    if (target) return;
+    try { storageEntries = readEntries(); }
+    catch (_) { showError('Не удалось прочитать данные браузера. Разреши хранение данных для этого сайта и попробуй снова.'); return; }
+    if (!storageEntries.length) { location.replace(destination + page + location.search + location.hash); return; }
+    target = window.open(destination + '/migrate.html', '_blank');
+    if (!target) { showError('Браузер заблокировал новую вкладку. Разреши всплывающие окна и попробуй снова.'); return; }
+    button.disabled = true;
+    status.textContent = 'Переносим данные в новой вкладке…';
+    timer = setTimeout(() => { target = null; showError('Не удалось связаться с новой вкладкой. Данные остались на старом адресе. Проверь интернет и попробуй снова.'); }, 15000);
+  });
+  try { if (localStorage.getItem(migratedKey) === '1' || !readEntries().length) location.replace(destination + page + location.search + location.hash); }
+  catch (_) { status.textContent = 'Не удалось прочитать данные браузера. Разреши хранение данных для этого сайта и попробуй снова.'; }
+})();
+</script></body></html>
